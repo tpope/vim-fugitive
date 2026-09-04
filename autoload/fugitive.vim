@@ -7910,6 +7910,44 @@ function! s:HunkPosition(lnum) abort
         \ sigil ==# '-' ? 0 : starts[2] + offsets[' '] + offsets['+']]
 endfunction
 
+function! s:DiffWorktreeCfile(lnum) abort
+  let [header_lnum, old_lnum, new_lnum] = s:HunkPosition(a:lnum)
+  if !header_lnum
+    return []
+  endif
+  let diff_lnum = search(s:diff_header_pattern, 'bnW')
+  if !diff_lnum
+    return []
+  endif
+  let [old_path, new_path] = s:ParseDiffHeader(getline(diff_lnum))
+  let path = new_path ==# '/dev/null' ? old_path : new_path
+  let other_path = new_path ==# '/dev/null' ? new_path : old_path
+  if path =~# '^[abciow12]/' && (other_path ==# '/dev/null' || other_path =~# '^[abciow12]/')
+    let path = path[2:-1]
+  endif
+  let tree = s:Tree()
+  if empty(tree)
+    return []
+  endif
+  let file = tree . '/' . path
+  if empty(path) || path ==# '/dev/null' || !filereadable(file)
+    return ['']
+  endif
+  let offset = new_lnum > 0 ? new_lnum : old_lnum
+  let hashes = []
+  let lnum = diff_lnum + 1
+  while lnum < header_lnum && empty(hashes)
+    let hashes = matchlist(getline(lnum), '^index \(\x\+\)\.\.\(\x\+\)')
+    let lnum += 1
+  endwhile
+  let source = get(hashes, new_lnum > 0 ? 2 : 1, '')
+  if source =~# '^\x\+$' && source !~# '^0\+$'
+    let diff_options = ['--no-ext-diff', '--inter-hunk-context=0', '-U0']
+    let offset = s:TranslateLine([s:Dir(), 'diff'] + diff_options + [source, '--', file], offset, 0)
+  endif
+  return [file, offset, 'normal!zv']
+endfunction
+
 function! s:MapMotion(lhs, rhs) abort
   let maps = [
         \ s:Map('n', a:lhs, ":<C-U>" . a:rhs . "<CR>", "<silent>"),
@@ -8094,7 +8132,9 @@ function! s:CfilePorcelain(...) abort
   let lead = s:cpath(tree, getcwd()) ? './' : tree . '/'
   let info = s:StageInfo()
   let line = getline('.')
-  if len(info.sigil) && len(info.section) && len(info.paths)
+  if info.status ==# 'D'
+    return ['']
+  elseif len(info.sigil) && len(info.section) && len(info.paths)
     if info.section ==# 'Staged' || info.section ==# 'Unstaged'
       let diff_options = ['--no-ext-diff', '--inter-hunk-context=0', '-U0']
       let worktree_diff = [s:Dir(), 'diff-files'] + diff_options + ['--', info.paths[0]]
@@ -8221,6 +8261,11 @@ function! s:cfile() abort
         let ref = matchstr(getline('.'),'\x\{40,\}')
         let file = ':'.s:sub(matchstr(getline('.'),'\d\t.*'),'\t',':')
         return [file]
+      endif
+
+      let worktree_cfile = s:DiffWorktreeCfile(line('.'))
+      if len(worktree_cfile)
+        return worktree_cfile
       endif
 
       if getline('.') =~# '^ref: '
