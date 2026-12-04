@@ -88,7 +88,7 @@ function! s:PathUrlEncode(str) abort
 endfunction
 
 function! s:PathJoin(prefix, str) abort
-  if a:prefix =~# '://'
+  if a:prefix =~# '://\|:\\\\'
     return a:prefix . s:PathUrlEncode(a:str)
   else
     return a:prefix . a:str
@@ -5498,7 +5498,7 @@ function! s:ToolItems(state, from, to, offsets, text, ...) abort
     endif
     let item = {
           \ 'valid': a:0 ? a:1 : 1,
-          \ 'filename': diff.filename . s:VimSlash(path),
+          \ 'filename': s:PathJoin(diff.filename, s:VimSlash(path)),
           \ 'lnum': matchstr(get(a:offsets, i), '\d\+'),
           \ 'text': a:text}
     if len(get(diff, 'module', ''))
@@ -6019,7 +6019,7 @@ function! s:LogParse(state, dir, prefix, line) abort
       call add(a:state.queue, {
             \ 'valid': 1,
             \ 'context': context,
-            \ 'filename': s:VimSlash(a:state.base . '/' . a:state.to),
+            \ 'filename': s:VimSlash(s:PathJoin(a:state.base, '/' . a:state.to)),
             \ 'module': a:state.base_module . ':' . a:state.to,
             \ 'lnum': offsets[-1],
             \ 'text': a:state.message . matchstr(a:line, ' @@\+ .\+')})
@@ -6719,7 +6719,7 @@ function! fugitive#Diffsplit(autodir, keepfocus, mods, arg, ...) abort
     endif
     let spec = s:Generate(file)
     if spec =~# '^fugitive:' && empty(s:DirCommitFile(spec)[2])
-      let spec = s:VimSlash(spec . s:Relative('/'))
+      let spec = s:VimSlash(s:PathJoin(spec, s:Relative('/')))
     endif
     exe pre
     let w:fugitive_diff_restore = 1
