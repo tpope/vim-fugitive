@@ -7409,10 +7409,21 @@ function! s:BlameCursorSync(bufnr, line) abort
   endif
 endfunction
 
+function! s:BlameRestore(winnr) abort
+  let restore = getwinvar(a:winnr, 'fugitive_leave')
+  if !empty(restore)
+    call setwinvar(a:winnr, 'fugitive_leave', '')
+    execute restore
+  endif
+endfunction
+
 augroup fugitive_blame
   autocmd!
   autocmd ColorScheme,GUIEnter * call s:BlameRehighlight()
-  autocmd BufWinLeave * execute getwinvar(+bufwinnr(+expand('<abuf>')), 'fugitive_leave')
+  autocmd BufWinLeave * call s:BlameRestore(bufwinnr(+expand('<abuf>')))
+  if exists('##WinClosed')
+    autocmd WinClosed * call s:BlameRestore(+expand('<amatch>'))
+  endif
   autocmd WinLeave * let s:cursor_for_blame = [bufnr(''), line('.')]
   autocmd WinEnter * if exists('s:cursor_for_blame') | call call('s:BlameCursorSync', s:cursor_for_blame) | endif
 augroup END
