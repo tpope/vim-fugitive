@@ -2517,12 +2517,21 @@ function! fugitive#CompleteObject(base, ...) abort
   return s:FilterEscape(entries, fnameescape(base))
 endfunction
 
+function! s:CompleteSubcommandOptions(subcommand, ...) abort
+  let flags = split(s:ChompDefault('', a:000 + [a:subcommand, '--git-completion-helper']), ' ')
+  if a:subcommand ==# 'log'
+    " Git's helper omits options parsed by the revision machinery.
+    call extend(flags, filter(['--graph', '--max-count=', '--reverse'], 'index(flags, v:val) < 0'))
+  endif
+  return flags
+endfunction
+
 function! s:CompleteSub(subcommand, A, L, P, ...) abort
   let pre = strpart(a:L, 0, a:P)
   if pre =~# ' -- '
     return fugitive#CompletePath(a:A)
   elseif a:A =~# '^-' || a:A is# 0
-    return s:FilterEscape(split(s:ChompDefault('', [a:subcommand, '--git-completion-helper']), ' '), a:A)
+    return s:FilterEscape(s:CompleteSubcommandOptions(a:subcommand), a:A)
   elseif !a:0
     return fugitive#CompleteObject(a:A, s:Dir())
   elseif type(a:1) == type(function('tr'))
@@ -4163,7 +4172,7 @@ function! fugitive#Complete(lead, ...) abort
   elseif pre =~# ' -- '
     return fugitive#CompletePath(a:lead, a:1, a:2, dir, root)
   elseif a:lead =~# '^-'
-    let results = split(s:ChompDefault('', [dir, subcmd, '--git-completion-helper']), ' ')
+    let results = s:CompleteSubcommandOptions(subcmd, dir)
   else
     return fugitive#CompleteObject(a:lead, a:1, a:2, dir, root)
   endif
