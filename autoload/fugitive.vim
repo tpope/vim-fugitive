@@ -5657,6 +5657,7 @@ function! s:DifftoolSubcommand(line1, line2, range, bang, mods, options) abort
   let prompt = 1
   let state = {'name_only': 0}
   let merge_base_against = {}
+  let use_merge_base = 0
   let dash = (index(argv, '--') > i ? ['--'] : [])
   while i < len(argv)
     let match = matchlist(argv[i], '^\(-[a-zABDFH-KN-RT-Z]\)\ze\(.*\)')
@@ -5668,6 +5669,8 @@ function! s:DifftoolSubcommand(line1, line2, range, bang, mods, options) abort
     let arg = argv[i]
     if arg ==# '--cached'
       let cached = 1
+    elseif arg ==# '--merge-base'
+      let use_merge_base = 1
     elseif arg ==# '-R'
       let reverse = 1
     elseif arg ==# '--name-only'
@@ -5707,6 +5710,15 @@ function! s:DifftoolSubcommand(line1, line2, range, bang, mods, options) abort
     call add(commits, merge_base_against)
   endif
   let commits = filter(copy(commits), 'v:val.uninteresting') + filter(commits, '!v:val.uninteresting')
+  if use_merge_base && (len(commits) == 1 || len(commits) == 2)
+    let left = commits[0].prefix[0:-2]
+    let right = len(commits) == 2 ? commits[1].prefix[0:-2] : 'HEAD'
+    let bases = s:LinesError([dir, 'merge-base', '--all', left, right, '--'])[0]
+    if len(bases) == 1
+      let commits[0].prefix = bases[0] . ':'
+      let commits[0].module = commits[0].prefix
+    endif
+  endif
   if cached
     if empty(commits)
       call add(commits, {'prefix': '@:', 'module': '@:'})
