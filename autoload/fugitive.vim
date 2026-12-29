@@ -1025,6 +1025,12 @@ function! fugitive#Head(...) abort
     let s:head_cache[file] = [ftime, readfile(file)[0]]
   endif
   let head = s:head_cache[file][1]
+  if head ==# 'ref: refs/heads/.invalid'
+    " Reftable keeps a placeholder in HEAD, even when switching branches.
+    let ref = s:ChompDefault('', [dir, 'symbolic-ref', '-q', '--no-recurse', 'HEAD'])
+    let head = empty(ref) ?
+          \ s:ChompDefault('', [dir, 'rev-parse', '--verify', 'HEAD', '--']) : 'ref: ' . ref
+  endif
   let len = a:0 ? a:1 : 0
   if head =~# '^ref: '
     if len < 0
